@@ -1,0 +1,519 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Shared hardened helper primitives ----
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'akaokoriepeter@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidSampleRate(rate) {
+      return rate is int && rate in [8000, 12000, 16000, 22050, 24000, 44100, 48000];
+    }
+
+    // ---- Entity Validation Blueprints (no existing()/diff() inside helpers) ----
+
+    function isValidVoiceType(val) {
+      return val is string && val in ['', 'female', 'male', 'youth', 'elder'];
+    }
+
+    function isValidContributorShape(data, userId) {
+      return data.uid is string
+        && data.uid == userId
+        && isValidId(data.uid)
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 60
+        && data.dialect is string
+        && data.dialect.size() <= 80
+        && (!('voiceType' in data) || isValidVoiceType(data.voiceType))
+        && (!('creditName' in data) || (data.creditName is string && data.creditName.size() <= 80))
+        && (!('micSetup' in data) || (data.micSetup is string && data.micSetup.size() <= 120))
+        && (!('releaseAccepted' in data) || data.releaseAccepted is bool)
+        && (!('releaseAcceptedAt' in data) || data.releaseAcceptedAt is timestamp)
+        && (!('releaseVersion' in data) || (data.releaseVersion is string && data.releaseVersion.size() <= 20))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRecordingShape(data, recordingId) {
+      return data.id is string
+        && data.id == recordingId
+        && isValidId(data.id)
+        && data.phraseId is string
+        && data.phraseId.size() <= 80
+        && data.phraseId.matches('^phr_[a-z0-9_]+$')
+        && data.unitId is string
+        && data.unitId.size() <= 32
+        && data.unitId.matches('^unit_[0-9]+$')
+        && data.audioPackId is string
+        && data.audioPackId.size() <= 40
+        && data.audioPackId.matches('^pack_unit_[0-9]+$')
+        && data.expectedFilename is string
+        && data.expectedFilename.size() <= 100
+        && data.expectedFilename.matches('^[a-z0-9_]+\\.wav$')
+        && data.contributorUid is string
+        && isValidId(data.contributorUid)
+        && data.contributorName is string
+        && data.contributorName.size() >= 1
+        && data.contributorName.size() <= 60
+        && data.dialect is string
+        && data.dialect.size() <= 80
+        && (!('voiceType' in data) || isValidVoiceType(data.voiceType))
+        && (!('qualityWarnings' in data) || (data.qualityWarnings is string && data.qualityWarnings.size() <= 200))
+        && data.notes is string
+        && data.notes.size() <= 300
+        && data.visibility is string
+        && data.visibility == 'shared'
+        && data.status is string
+        && data.status in ['pending', 'approved', 'needs_retake']
+        && data.durationMs is int
+        && data.durationMs >= 100
+        && data.durationMs <= 30000
+        && isValidSampleRate(data.sampleRate)
+        && data.byteSize is int
+        && data.byteSize >= 100
+        && data.byteSize <= 700000
+        && data.mimeType is string
+        && data.mimeType == 'audio/wav'
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (!('reviewerNote' in data) || (data.reviewerNote is string && data.reviewerNote.size() <= 300))
+        && (!('reviewedAt' in data) || data.reviewedAt is timestamp)
+        && (!('reviewedByUid' in data) || (data.reviewedByUid is string && isValidId(data.reviewedByUid)));
+    }
+
+    function isValidPhraseOverrideShape(data, phraseId) {
+      return data.keys().hasAll([
+          'phraseId',
+          'igboReadAloud',
+          'englishMeaning',
+          'recordingNotes',
+          'reviewState',
+          'visibility',
+          'updatedByUid',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'phraseId',
+          'igboReadAloud',
+          'englishMeaning',
+          'recordingNotes',
+          'reviewState',
+          'visibility',
+          'updatedByUid',
+          'updatedAt'
+        ])
+        && data.phraseId is string
+        && data.phraseId == phraseId
+        && data.phraseId.size() <= 80
+        && data.phraseId.matches('^phr_[a-z0-9_]+$')
+        && data.igboReadAloud is string
+        && data.igboReadAloud.size() >= 1
+        && data.igboReadAloud.size() <= 200
+        && data.englishMeaning is string
+        && data.englishMeaning.size() >= 1
+        && data.englishMeaning.size() <= 200
+        && data.recordingNotes is string
+        && data.recordingNotes.size() <= 300
+        && data.reviewState is string
+        && data.reviewState in ['needs_tones', 'draft', 'verified']
+        && data.visibility is string
+        && data.visibility == 'shared'
+        && data.updatedByUid is string
+        && isValidId(data.updatedByUid)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPhraseFlagShape(data, flagId) {
+      return data.keys().hasAll([
+          'id',
+          'phraseId',
+          'suggestedIgbo',
+          'note',
+          'contributorUid',
+          'contributorName',
+          'status',
+          'visibility',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'phraseId',
+          'suggestedIgbo',
+          'note',
+          'contributorUid',
+          'contributorName',
+          'status',
+          'visibility',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.id is string
+        && data.id == flagId
+        && isValidId(data.id)
+        && data.phraseId is string
+        && data.phraseId.size() <= 80
+        && data.phraseId.matches('^phr_[a-z0-9_]+$')
+        && data.suggestedIgbo is string
+        && data.suggestedIgbo.size() <= 200
+        && data.note is string
+        && data.note.size() >= 1
+        && data.note.size() <= 300
+        && data.contributorUid is string
+        && isValidId(data.contributorUid)
+        && data.contributorName is string
+        && data.contributorName.size() >= 1
+        && data.contributorName.size() <= 60
+        && data.status is string
+        && data.status in ['open', 'resolved']
+        && data.visibility is string
+        && data.visibility == 'shared'
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAudioClipShape(data, recordingId) {
+      return data.keys().hasAll([
+          'recordingId',
+          'phraseId',
+          'contributorUid',
+          'visibility',
+          'audioBase64',
+          'mimeType',
+          'byteSize',
+          'durationMs',
+          'sampleRate',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'recordingId',
+          'phraseId',
+          'contributorUid',
+          'visibility',
+          'audioBase64',
+          'mimeType',
+          'byteSize',
+          'durationMs',
+          'sampleRate',
+          'createdAt'
+        ])
+        && data.recordingId is string
+        && data.recordingId == recordingId
+        && isValidId(data.recordingId)
+        && data.phraseId is string
+        && data.phraseId.size() <= 80
+        && data.phraseId.matches('^phr_[a-z0-9_]+$')
+        && data.contributorUid is string
+        && isValidId(data.contributorUid)
+        && data.visibility is string
+        && data.visibility == 'shared'
+        && data.audioBase64 is string
+        && data.audioBase64.size() >= 100
+        && data.audioBase64.size() <= 920000
+        && data.mimeType is string
+        && data.mimeType == 'audio/wav'
+        && data.byteSize is int
+        && data.byteSize >= 100
+        && data.byteSize <= 700000
+        && data.durationMs is int
+        && data.durationMs >= 100
+        && data.durationMs <= 30000
+        && isValidSampleRate(data.sampleRate)
+        && data.createdAt is timestamp;
+    }
+
+    // ---- Collections ----
+
+    match /admins/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if false;
+      allow write: if false;
+    }
+
+    match /contributors/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && incoming().keys().hasAll(['uid', 'displayName', 'dialect', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly([
+          'uid',
+          'displayName',
+          'dialect',
+          'voiceType',
+          'creditName',
+          'micSetup',
+          'releaseAccepted',
+          'releaseAcceptedAt',
+          'releaseVersion',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidContributorShape(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (!('releaseAcceptedAt' in incoming()) || incoming().releaseAcceptedAt == request.time);
+
+      allow update: if isVerified()
+        && isValidId(userId)
+        && isValidContributorShape(incoming(), userId)
+        && isOwner(userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (!incoming().diff(existing()).affectedKeys().hasAny(['releaseAcceptedAt']) || incoming().releaseAcceptedAt == request.time)
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName',
+          'dialect',
+          'voiceType',
+          'creditName',
+          'micSetup',
+          'releaseAccepted',
+          'releaseAcceptedAt',
+          'releaseVersion',
+          'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    match /phrase_overrides/{phraseId} {
+      allow get: if isSignedIn()
+        && isValidId(phraseId)
+        && resource.data.visibility == 'shared';
+
+      allow list: if isSignedIn()
+        && resource.data.visibility == 'shared';
+
+      allow create: if isAdmin()
+        && isValidId(phraseId)
+        && isValidPhraseOverrideShape(incoming(), phraseId)
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(phraseId)
+        && isValidPhraseOverrideShape(incoming(), phraseId)
+        && incoming().phraseId == existing().phraseId
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'igboReadAloud',
+          'englishMeaning',
+          'recordingNotes',
+          'reviewState',
+          'updatedByUid',
+          'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(phraseId);
+    }
+
+    match /phrase_flags/{flagId} {
+      allow get: if isSignedIn()
+        && isValidId(flagId)
+        && resource.data.visibility == 'shared';
+
+      allow list: if isSignedIn()
+        && resource.data.visibility == 'shared';
+
+      allow create: if isVerified()
+        && isValidId(flagId)
+        && isValidPhraseFlagShape(incoming(), flagId)
+        && incoming().contributorUid == request.auth.uid
+        && incoming().status == 'open'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(flagId)
+        && isValidPhraseFlagShape(incoming(), flagId)
+        && incoming().id == existing().id
+        && incoming().phraseId == existing().phraseId
+        && incoming().contributorUid == existing().contributorUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+      allow delete: if isVerified()
+        && isValidId(flagId)
+        && (isAdmin() || (existing().contributorUid == request.auth.uid && existing().status == 'open'));
+    }
+
+    match /recordings/{recordingId} {
+      allow get: if isSignedIn()
+        && isValidId(recordingId)
+        && (resource.data.visibility == 'shared' || resource.data.contributorUid == request.auth.uid || isAdmin());
+
+      allow list: if isSignedIn()
+        && (resource.data.visibility == 'shared' || resource.data.contributorUid == request.auth.uid || isAdmin());
+
+      allow create: if isVerified()
+        && isValidId(recordingId)
+        && incoming().keys().hasAll([
+          'id',
+          'phraseId',
+          'unitId',
+          'audioPackId',
+          'expectedFilename',
+          'contributorUid',
+          'contributorName',
+          'dialect',
+          'notes',
+          'visibility',
+          'status',
+          'durationMs',
+          'sampleRate',
+          'byteSize',
+          'mimeType',
+          'createdAt',
+          'updatedAt'
+        ])
+        && incoming().keys().hasOnly([
+          'id',
+          'phraseId',
+          'unitId',
+          'audioPackId',
+          'expectedFilename',
+          'contributorUid',
+          'contributorName',
+          'dialect',
+          'voiceType',
+          'qualityWarnings',
+          'notes',
+          'visibility',
+          'status',
+          'durationMs',
+          'sampleRate',
+          'byteSize',
+          'mimeType',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidRecordingShape(incoming(), recordingId)
+        && incoming().contributorUid == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/audio_clips/$(recordingId));
+
+      allow update: if isVerified()
+        && isValidId(recordingId)
+        && isValidRecordingShape(incoming(), recordingId)
+        && incoming().id == existing().id
+        && incoming().phraseId == existing().phraseId
+        && incoming().unitId == existing().unitId
+        && incoming().audioPackId == existing().audioPackId
+        && incoming().expectedFilename == existing().expectedFilename
+        && incoming().contributorUid == existing().contributorUid
+        && incoming().visibility == existing().visibility
+        && incoming().durationMs == existing().durationMs
+        && incoming().sampleRate == existing().sampleRate
+        && incoming().byteSize == existing().byteSize
+        && incoming().mimeType == existing().mimeType
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Admin review (approve / needs_retake / pending + feedback note)
+          (
+            isAdmin()
+            && incoming().reviewedAt == request.time
+            && incoming().reviewedByUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status',
+              'reviewerNote',
+              'reviewedAt',
+              'reviewedByUid',
+              'updatedAt'
+            ])
+          )
+          ||
+          // Action 2: Contributor updates their own display info or note before approval
+          (
+            existing().contributorUid == request.auth.uid
+            && existing().status != 'approved'
+            && incoming().status == existing().status
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'contributorName',
+              'dialect',
+              'voiceType',
+              'notes',
+              'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isVerified()
+        && isValidId(recordingId)
+        && (
+          isAdmin()
+          || (existing().contributorUid == request.auth.uid && existing().status in ['pending', 'needs_retake'])
+        );
+    }
+
+    match /audio_clips/{recordingId} {
+      allow get: if isSignedIn()
+        && isValidId(recordingId)
+        && (resource.data.visibility == 'shared' || resource.data.contributorUid == request.auth.uid || isAdmin());
+
+      allow list: if false;
+
+      allow create: if isVerified()
+        && isValidId(recordingId)
+        && isValidAudioClipShape(incoming(), recordingId)
+        && incoming().contributorUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/recordings/$(recordingId));
+
+      allow update: if false;
+
+      allow delete: if isVerified()
+        && isValidId(recordingId)
+        && (
+          isAdmin()
+          || (
+            existing().contributorUid == request.auth.uid
+            && get(/databases/$(database)/documents/recordings/$(recordingId)).data.status in ['pending', 'needs_retake']
+          )
+        );
+    }
+  }
+}

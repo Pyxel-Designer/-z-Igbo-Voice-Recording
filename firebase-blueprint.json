@@ -1,0 +1,466 @@
+{
+  "entities": {
+    "Contributor": {
+      "title": "Contributor",
+      "description": "Non-PII speaker profile preferences for an Igbo voice contributor.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the contributor."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Speaker name credited in the exported recording sheet CSV."
+        },
+        "dialect": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 80,
+          "description": "Optional Igbo dialect or region (e.g., Standard Igbo, Enugu, Owerri)."
+        },
+        "voiceType": {
+          "type": "string",
+          "enum": ["", "female", "male", "youth", "elder"],
+          "description": "Optional voice profile tag for multi-voice coverage."
+        },
+        "creditName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 80,
+          "description": "Optional public credit name (or Anonymous) for the About & Credits screen."
+        },
+        "micSetup": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120,
+          "description": "Optional microphone and recording environment description."
+        },
+        "releaseAccepted": {
+          "type": "boolean",
+          "description": "Whether the contributor accepted the commercial speech license release for Ụzọ."
+        },
+        "releaseAcceptedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the release agreement was accepted."
+        },
+        "releaseVersion": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 20,
+          "description": "Version identifier of the accepted recording release."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was last updated."
+        }
+      },
+      "required": ["uid", "displayName", "dialect", "createdAt", "updatedAt"]
+    },
+    "Recording": {
+      "title": "Recording",
+      "description": "Compact metadata for a submitted Igbo voice clip. Contains no PII or base64 audio bytes.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique recording document ID matching the linked audio_clips doc."
+        },
+        "phraseId": {
+          "type": "string",
+          "maxLength": 80,
+          "pattern": "^phr_[a-z0-9_]+$",
+          "description": "Phrase identifier from the Igbo recording sheet CSV."
+        },
+        "unitId": {
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^unit_[0-9]+$",
+          "description": "Unit identifier from the recording sheet CSV."
+        },
+        "audioPackId": {
+          "type": "string",
+          "maxLength": 40,
+          "pattern": "^pack_unit_[0-9]+$",
+          "description": "Audio pack folder identifier from the recording sheet CSV."
+        },
+        "expectedFilename": {
+          "type": "string",
+          "maxLength": 100,
+          "pattern": "^[a-z0-9_]+\\.wav$",
+          "description": "Expected WAV filename for export."
+        },
+        "contributorUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the submitting contributor."
+        },
+        "contributorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Display name of the contributor at submission time."
+        },
+        "dialect": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 80,
+          "description": "Optional speaker dialect or accent note."
+        },
+        "voiceType": {
+          "type": "string",
+          "enum": ["", "female", "male", "youth", "elder"],
+          "description": "Optional voice profile tag for multi-voice coverage."
+        },
+        "qualityWarnings": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200,
+          "description": "Optional comma-separated audio quality flags detected at upload time."
+        },
+        "notes": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 300,
+          "description": "Optional speaker note about pronunciation or phrasing."
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["shared"],
+          "description": "Shared visibility flag for collaborative progress tracking."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "needs_retake"],
+          "description": "Review status of the recording."
+        },
+        "durationMs": {
+          "type": "integer",
+          "description": "Audio clip duration in milliseconds (100 to 30000)."
+        },
+        "sampleRate": {
+          "type": "integer",
+          "enum": [8000, 12000, 16000, 22050, 24000, 44100, 48000],
+          "description": "Audio sample rate in Hz."
+        },
+        "byteSize": {
+          "type": "integer",
+          "description": "Decoded WAV byte size (100 to 700000)."
+        },
+        "mimeType": {
+          "type": "string",
+          "enum": ["audio/wav"],
+          "description": "Audio MIME type."
+        },
+        "reviewerNote": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 300,
+          "description": "Optional feedback note set by a reviewer."
+        },
+        "reviewedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest review action."
+        },
+        "reviewedByUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the reviewer."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the recording was submitted."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the recording metadata was last updated."
+        }
+      },
+      "required": [
+        "id",
+        "phraseId",
+        "unitId",
+        "audioPackId",
+        "expectedFilename",
+        "contributorUid",
+        "contributorName",
+        "dialect",
+        "notes",
+        "visibility",
+        "status",
+        "durationMs",
+        "sampleRate",
+        "byteSize",
+        "mimeType",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AudioClip": {
+      "title": "AudioClip",
+      "description": "Immutable base64-encoded mono WAV audio payload paired 1:1 with a Recording document.",
+      "type": "object",
+      "properties": {
+        "recordingId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Document ID matching the parent Recording."
+        },
+        "phraseId": {
+          "type": "string",
+          "maxLength": 80,
+          "pattern": "^phr_[a-z0-9_]+$",
+          "description": "Phrase identifier matching the parent Recording."
+        },
+        "contributorUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the submitting contributor."
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["shared"],
+          "description": "Shared visibility flag allowing signed-in users to play back takes."
+        },
+        "audioBase64": {
+          "type": "string",
+          "minLength": 100,
+          "maxLength": 920000,
+          "description": "Base64-encoded RIFF/WAVE mono PCM audio payload."
+        },
+        "mimeType": {
+          "type": "string",
+          "enum": ["audio/wav"],
+          "description": "Audio MIME type."
+        },
+        "byteSize": {
+          "type": "integer",
+          "description": "WAV byte length (100 to 700000)."
+        },
+        "durationMs": {
+          "type": "integer",
+          "description": "Audio duration in milliseconds (100 to 30000)."
+        },
+        "sampleRate": {
+          "type": "integer",
+          "enum": [8000, 12000, 16000, 22050, 24000, 44100, 48000],
+          "description": "Audio sample rate in Hz."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the audio clip was stored."
+        }
+      },
+      "required": [
+        "recordingId",
+        "phraseId",
+        "contributorUid",
+        "visibility",
+        "audioBase64",
+        "mimeType",
+        "byteSize",
+        "durationMs",
+        "sampleRate",
+        "createdAt"
+      ]
+    },
+    "PhraseOverride": {
+      "title": "PhraseOverride",
+      "description": "Reviewer edits for Igbo tone marks, English meaning, recording notes, and draft/verification state.",
+      "type": "object",
+      "properties": {
+        "phraseId": {
+          "type": "string",
+          "maxLength": 80,
+          "pattern": "^phr_[a-z0-9_]+$",
+          "description": "Phrase ID matching the recording sheet CSV."
+        },
+        "igboReadAloud": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Corrected Igbo phrase with tone marks and dot-below diacritics."
+        },
+        "englishMeaning": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Updated English meaning."
+        },
+        "recordingNotes": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 300,
+          "description": "Updated recording guidance note."
+        },
+        "reviewState": {
+          "type": "string",
+          "enum": ["needs_tones", "draft", "verified"],
+          "description": "Linguistic review state for the phrase text."
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["shared"],
+          "description": "Shared visibility flag so all contributors see updated tone marks."
+        },
+        "updatedByUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Admin UID who last updated this phrase."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last edit."
+        }
+      },
+      "required": [
+        "phraseId",
+        "igboReadAloud",
+        "englishMeaning",
+        "recordingNotes",
+        "reviewState",
+        "visibility",
+        "updatedByUid",
+        "updatedAt"
+      ]
+    },
+    "PhraseFlag": {
+      "title": "PhraseFlag",
+      "description": "Volunteer-submitted wording, spelling, or tone-mark correction suggestion for a phrase.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique flag document ID."
+        },
+        "phraseId": {
+          "type": "string",
+          "maxLength": 80,
+          "pattern": "^phr_[a-z0-9_]+$",
+          "description": "Phrase ID being flagged."
+        },
+        "suggestedIgbo": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200,
+          "description": "Optional corrected Igbo phrasing with tone marks."
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "description": "Explanation of the wording, spelling, or tone-mark issue."
+        },
+        "contributorUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the contributor who flagged the phrase."
+        },
+        "contributorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Display name of the contributor."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "resolved"],
+          "description": "Resolution status of the flag."
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["shared"],
+          "description": "Shared visibility flag."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated."
+        }
+      },
+      "required": [
+        "id",
+        "phraseId",
+        "suggestedIgbo",
+        "note",
+        "contributorUid",
+        "contributorName",
+        "status",
+        "visibility",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminMarker": {
+      "title": "AdminMarker",
+      "description": "Server-managed marker document designating reviewer/admin accounts.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the admin."
+        }
+      },
+      "required": ["uid"]
+    }
+  },
+  "firestore": {
+    "/contributors/{userId}": {
+      "schema": { "$ref": "#/entities/Contributor" },
+      "description": "Non-PII speaker profile preferences and commercial license release records keyed by Firebase Auth UID."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminMarker" },
+      "description": "Read-only admin designation records."
+    },
+    "/recordings/{recordingId}": {
+      "schema": { "$ref": "#/entities/Recording" },
+      "description": "Compact metadata for submitted Igbo voice clips."
+    },
+    "/audio_clips/{recordingId}": {
+      "schema": { "$ref": "#/entities/AudioClip" },
+      "description": "Immutable WAV audio payloads fetched on demand for playback and ZIP export."
+    },
+    "/phrase_overrides/{phraseId}": {
+      "schema": { "$ref": "#/entities/PhraseOverride" },
+      "description": "Admin-managed Igbo tone-mark corrections and draft/verified phrase flags."
+    },
+    "/phrase_flags/{flagId}": {
+      "schema": { "$ref": "#/entities/PhraseFlag" },
+      "description": "Volunteer-submitted wording, spelling, and tone-mark flags awaiting reviewer check."
+    }
+  }
+}

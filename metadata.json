@@ -1,0 +1,6 @@
+{
+  "name": "Olu Igbo Voice Studio",
+  "description": "Collect, replay, review, and export contributor voice recordings for Igbo language lessons.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
