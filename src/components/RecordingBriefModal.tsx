@@ -54,40 +54,49 @@ export function RecordingBriefModal({
         </div>
 
         <div className="overflow-y-auto p-6 space-y-6 text-sm text-[#495446] leading-relaxed">
-          {/* 5-clip pilot callout */}
-          <div className="p-4 rounded-xl bg-[#ECF6E7] border border-[#DCEFD4] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <img
-                src="/assets/aistudio/Friendly_Tortoise_Mascot_with_Staff_ae06bc6a.png"
-                alt="Friendly Igbo tortoise mascot"
-                className="w-12 h-14 object-contain shrink-0 mix-blend-multiply"
-              />
-              <div className="space-y-0.5 min-w-0">
-                <p className="text-sm font-bold text-[#172114]">Start with the 5-clip pilot first</p>
-                <p className="text-xs text-[#495446]">
-                  Record <span className="font-mono">phr_nnoo</span>,{' '}
-                  <span className="font-mono">phr_daalu</span>,{' '}
-                  <span className="font-mono">phr_biko</span>,{' '}
-                  <span className="font-mono">phr_ututu_oma</span>, and{' '}
-                  <span className="font-mono">phr_kedu</span> so we can check tone clarity, noise floor, and levels before all 283.
+          {/* Tortoise Mascot Welcome Greeting Card */}
+          <div className="p-5 rounded-2xl bg-gradient-to-br from-[#ECF6E7] via-[#F7FAF4] to-[#FBF2E6] border border-[#DCEFD4] flex flex-col sm:flex-row items-center gap-5">
+            <img
+              src="/assets/aistudio/Friendly_Tortoise_Mascot_with_Staff_ae06bc6a.png"
+              alt="Friendly Igbo tortoise mascot holding a wooden staff and wearing coral beads"
+              className="w-24 sm:w-28 h-auto object-contain shrink-0 mix-blend-multiply"
+            />
+            <div className="flex-1 min-w-0 text-center sm:text-left space-y-2.5">
+              <div>
+                <p className="font-display text-lg font-bold text-[#172114] igbo-phrase">
+                  Nnọọ, Daalụ for lending your voice!
+                </p>
+                <p className="text-xs sm:text-sm text-[#495446] mt-1 leading-relaxed">
+                  Every clear, warm phrase you record helps learners hear natural Standard Igbo tones and speak with confidence inside <strong>Ụzọ</strong>.
                 </p>
               </div>
+
+              <div className="p-3 rounded-xl bg-white/80 border border-[#DBE0D4] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <p className="text-xs text-[#495446]">
+                  <strong className="text-[#172114]">5-clip pilot first:</strong>{' '}
+                  <span className="font-mono">phr_nnoo</span>,{' '}
+                  <span className="font-mono">phr_daalu</span>,{' '}
+                  <span className="font-mono">phr_biko</span>,{' '}
+                  <span className="font-mono">phr_ututu_oma</span>,{' '}
+                  <span className="font-mono">phr_kedu</span>
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onStartPilot();
+                    onClose();
+                  }}
+                  className="self-center sm:self-auto min-h-[36px] px-4 inline-flex items-center gap-1.5 rounded-lg bg-[#2A850E] hover:bg-[#216B0A] text-white text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>
+                    {pilotRecordedCount >= pilotTotal
+                      ? 'Review pilot'
+                      : `Start pilot (${pilotRecordedCount}/${pilotTotal})`}
+                  </span>
+                </button>
+              </div>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                onStartPilot();
-                onClose();
-              }}
-              className="self-start sm:self-auto min-h-[38px] px-4 inline-flex items-center gap-1.5 rounded-lg bg-[#2A850E] hover:bg-[#216B0A] text-white text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              <span>
-                {pilotRecordedCount >= pilotTotal
-                  ? 'Review 5-clip pilot'
-                  : `Start pilot (${pilotRecordedCount}/${pilotTotal})`}
-              </span>
-            </button>
           </div>
 
           {/* 1. Language & Speaking Style */}

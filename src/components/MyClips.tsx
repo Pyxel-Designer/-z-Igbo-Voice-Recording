@@ -13,6 +13,9 @@ import { formatBytes, formatDuration, formatSampleRate } from '../lib/audio';
 import { downloadBlob } from '../lib/export';
 import { deleteRecordingPair, fetchAudioClipBlob, saveContributorProfile } from '../lib/recordings';
 import {
+  AGE_GROUP_LABEL_MAP,
+  AGE_GROUP_OPTIONS,
+  AgeGroup,
   DIALECT_SUGGESTIONS,
   Phrase,
   PILOT_PHRASE_IDS,
@@ -28,9 +31,11 @@ interface MyClipsProps {
   user: User | null;
   phrasesById: Map<string, Phrase>;
   recordings: RecordingRecord[];
+  username?: string;
   displayName: string;
   dialect: string;
   voiceType: VoiceType;
+  ageGroup: AgeGroup;
   creditName: string;
   micSetup: string;
   releaseAccepted: boolean;
@@ -40,6 +45,7 @@ interface MyClipsProps {
     displayName: string;
     dialect: string;
     voiceType: VoiceType;
+    ageGroup: AgeGroup;
     creditName: string;
     micSetup: string;
     releaseAccepted: boolean;
@@ -52,9 +58,11 @@ export function MyClips({
   user,
   phrasesById,
   recordings,
+  username,
   displayName,
   dialect,
   voiceType,
+  ageGroup,
   creditName,
   micSetup,
   releaseAccepted,
@@ -67,6 +75,7 @@ export function MyClips({
   const [nameDraft, setNameDraft] = useState(displayName);
   const [dialectDraft, setDialectDraft] = useState(dialect);
   const [voiceDraft, setVoiceDraft] = useState<VoiceType>(voiceType);
+  const [ageDraft, setAgeDraft] = useState<AgeGroup>(ageGroup);
   const [creditDraft, setCreditDraft] = useState(creditName);
   const [micDraft, setMicDraft] = useState(micSetup);
   const [releaseDraft, setReleaseDraft] = useState(releaseAccepted);
@@ -77,10 +86,11 @@ export function MyClips({
     setNameDraft(displayName);
     setDialectDraft(dialect);
     setVoiceDraft(voiceType);
+    setAgeDraft(ageGroup);
     setCreditDraft(creditName);
     setMicDraft(micSetup);
     setReleaseDraft(releaseAccepted);
-  }, [displayName, dialect, voiceType, creditName, micSetup, releaseAccepted]);
+  }, [displayName, dialect, voiceType, ageGroup, creditName, micSetup, releaseAccepted]);
 
   const myClips = useMemo(
     () => (user ? recordings.filter((r) => r.contributorUid === user.uid) : []),
@@ -108,17 +118,17 @@ export function MyClips({
         />
         <h1 className="text-2xl font-bold text-[#172114]">Your recordings</h1>
         <p className="mt-2 text-sm text-[#495446] leading-relaxed">
-          Sign in with Google so your voice clips are credited to your name, saved across devices, and easy to manage.
+          Create a unique username (or sign back in) so your voice clips are linked to your name, male or female voice, and Igbo region of origin.
         </p>
         <p className="mt-2 text-xs text-[#637060]">
-          We only use your Google account to verify contributors and link your attribution release. Your email address is never shown publicly.
+          No Google account required — just pick a username and passcode to save and manage your takes across devices.
         </p>
         <button
           type="button"
           onClick={onSignIn}
           className="mt-6 min-h-[48px] px-7 inline-flex items-center justify-center rounded-xl bg-[#2A850E] hover:bg-[#216B0A] text-white text-sm font-semibold transition-colors cursor-pointer"
         >
-          Sign in with Google
+          Join / Sign in with username
         </button>
       </div>
     );
@@ -137,6 +147,7 @@ export function MyClips({
         displayName: nameDraft,
         dialect: dialectDraft,
         voiceType: voiceDraft,
+        ageGroup: ageDraft,
         creditName: creditDraft,
         micSetup: micDraft,
         releaseAccepted: releaseDraft,
@@ -147,6 +158,7 @@ export function MyClips({
         displayName: saved.displayName,
         dialect: saved.dialect,
         voiceType: saved.voiceType ?? '',
+        ageGroup: saved.ageGroup ?? '',
         creditName: saved.creditName ?? '',
         micSetup: saved.micSetup ?? '',
         releaseAccepted: saved.releaseAccepted ?? false,
@@ -222,7 +234,14 @@ export function MyClips({
         className="bg-white border border-[#DBE0D4] rounded-2xl p-6 space-y-5"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-base font-bold text-[#172114]">Speaker details &amp; attribution</h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-base font-bold text-[#172114]">Speaker details &amp; attribution</h2>
+            {username && (
+              <span className="text-xs font-semibold text-[#2A850E] bg-[#ECF6E7] px-2.5 py-0.5 rounded-full">
+                @{username}
+              </span>
+            )}
+          </div>
           {releaseAccepted ? (
             <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#2A850E]">
               <ShieldCheck className="w-4 h-4" />
@@ -233,10 +252,10 @@ export function MyClips({
           )}
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div>
             <label htmlFor="display-name" className="block text-xs font-medium text-[#495446] mb-1.5">
-              Display name (CSV)
+              Your name (CSV)
             </label>
             <input
               id="display-name"
@@ -250,7 +269,7 @@ export function MyClips({
           </div>
           <div>
             <label htmlFor="dialect" className="block text-xs font-medium text-[#495446] mb-1.5">
-              Dialect or region
+              Igbo region of origin / dialect
             </label>
             <input
               id="dialect"
@@ -259,7 +278,7 @@ export function MyClips({
               maxLength={VALIDATION.DIALECT_MAX}
               value={dialectDraft}
               onChange={(e) => setDialectDraft(e.target.value)}
-              placeholder="e.g., Standard Igbo, Enugu, Owerri"
+              placeholder="e.g., Enugu, Owerri, Onitsha"
               className="w-full min-h-[42px] px-3.5 text-sm text-[#172114] bg-[#F7F8F4] border border-[#DBE0D4] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#2A850E] focus:bg-white placeholder:text-[#84918A]"
             />
             <datalist id="dialect-options-profile">
@@ -270,7 +289,7 @@ export function MyClips({
           </div>
           <div>
             <label htmlFor="voice-type" className="block text-xs font-medium text-[#495446] mb-1.5">
-              Voice profile
+              Gender
             </label>
             <select
               id="voice-type"
@@ -281,6 +300,24 @@ export function MyClips({
               {VOICE_TYPE_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
                   {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="age-group" className="block text-xs font-medium text-[#495446] mb-1.5">
+              Age group
+            </label>
+            <select
+              id="age-group"
+              value={ageDraft}
+              onChange={(e) => setAgeDraft(e.target.value as AgeGroup)}
+              className="w-full min-h-[42px] px-3 text-sm text-[#172114] bg-[#F7F8F4] border border-[#DBE0D4] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#2A850E] focus:bg-white"
+            >
+              <option value="">Select age group</option>
+              {AGE_GROUP_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label} ({opt.hint})
                 </option>
               ))}
             </select>
@@ -358,6 +395,7 @@ export function MyClips({
               const phrase = phrasesById.get(rec.phraseId);
               const canDelete = rec.status === 'pending' || rec.status === 'needs_retake';
               const voiceLabel = rec.voiceType ? VOICE_TYPE_LABEL_MAP[rec.voiceType] : '';
+              const ageLabel = rec.ageGroup ? AGE_GROUP_LABEL_MAP[rec.ageGroup] : '';
               return (
                 <div
                   key={rec.id}
@@ -397,6 +435,12 @@ export function MyClips({
                         <>
                           <span aria-hidden="true">·</span>
                           <span>{voiceLabel}</span>
+                        </>
+                      )}
+                      {ageLabel && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span>{ageLabel}</span>
                         </>
                       )}
                       <span aria-hidden="true">·</span>

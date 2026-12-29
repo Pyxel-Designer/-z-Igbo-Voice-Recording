@@ -45,10 +45,12 @@ export function exportContributorsCsvFile(
 
   const header = [
     'uid',
+    'username',
     'display_name',
     'about_credits_name',
-    'dialect',
-    'voice_type',
+    'region_dialect',
+    'gender',
+    'age_group',
     'mic_setup',
     'release_accepted',
     'release_version',
@@ -64,10 +66,12 @@ export function exportContributorsCsvFile(
     lines.push(
       [
         c.uid,
+        c.username || '',
         c.displayName,
         c.creditName || c.displayName,
         c.dialect || '',
         c.voiceType || '',
+        c.ageGroup || '',
         c.micSetup || '',
         c.releaseAccepted ? 'yes' : 'no',
         c.releaseVersion || '',

@@ -18,6 +18,7 @@ import {
   RotateCcw,
   Square,
   Upload,
+  X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -38,6 +39,8 @@ import { formatLessonLabel, formatUnitLabel } from '../lib/csv';
 import { downloadBlob } from '../lib/export';
 import { submitRecording } from '../lib/recordings';
 import {
+  AGE_GROUP_OPTIONS,
+  AgeGroup,
   DIALECT_SUGGESTIONS,
   EncodedTake,
   Phrase,
@@ -66,9 +69,11 @@ interface RecordingStudioProps {
   openFlagsByPhrase: Map<string, PhraseFlag[]>;
   user: User | null;
   isAdmin: boolean;
+  contributorUsername?: string;
   contributorName: string;
   dialect: string;
   voiceType: VoiceType;
+  ageGroup: AgeGroup;
   creditName: string;
   micSetup: string;
   releaseAccepted: boolean;
@@ -78,6 +83,7 @@ interface RecordingStudioProps {
   onPhraseFlagCreated: (flag: PhraseFlag) => void;
   onAcceptRelease: (params: { creditName: string; micSetup: string }) => Promise<void>;
   onToast: (message: string, tone?: 'success' | 'error') => void;
+  requestedUnitFilter?: { value: string; nonce: number } | null;
 }
 
 function dbToPercent(db: number): number {
@@ -93,9 +99,11 @@ export function RecordingStudio({
   openFlagsByPhrase,
   user,
   isAdmin,
+  contributorUsername,
   contributorName,
   dialect,
   voiceType,
+  ageGroup,
   creditName,
   micSetup,
   releaseAccepted,
@@ -105,11 +113,18 @@ export function RecordingStudio({
   onPhraseFlagCreated,
   onAcceptRelease,
   onToast,
+  requestedUnitFilter,
 }: RecordingStudioProps) {
   const activePhrase = phrases[activePhraseIndex] ?? phrases[0];
 
   // Queue & audio capture settings
-  const [unitFilter, setUnitFilter] = useState<string>('all');
+  const [unitFilter, setUnitFilter] = useState<string>(requestedUnitFilter?.value ?? 'all');
+
+  useEffect(() => {
+    if (requestedUnitFilter?.value) {
+      setUnitFilter(requestedUnitFilter.value);
+    }
+  }, [requestedUnitFilter?.nonce, requestedUnitFilter?.value]);
   const [skipRecorded, setSkipRecorded] = useState<boolean>(true);
   const [trimSilence, setTrimSilence] = useState<boolean>(false);
   const [normalizeLevel, setNormalizeLevel] = useState<boolean>(false);
@@ -117,15 +132,23 @@ export function RecordingStudio({
   const [preferredSampleRate, setPreferredSampleRate] =
     useState<PreferredSampleRate>(DEFAULT_SAMPLE_RATE);
 
-  // Modals
+  // Modals & welcome card state
   const [showBrief, setShowBrief] = useState(false);
   const [showReleaseModal, setShowReleaseModal] = useState(false);
   const [editingPhrase, setEditingPhrase] = useState(false);
   const [flaggingPhrase, setFlaggingPhrase] = useState(false);
+  const [welcomeDismissed, setWelcomeDismissed] = useState(() => {
+    try {
+      return sessionStorage.getItem('uzo_welcome_hidden') === '1';
+    } catch {
+      return false;
+    }
+  });
 
   // Per-take speaker tags
   const [takeDialect, setTakeDialect] = useState(dialect);
   const [takeVoiceType, setTakeVoiceType] = useState<VoiceType>(voiceType);
+  const [takeAgeGroup, setTakeAgeGroup] = useState<AgeGroup>(ageGroup);
 
   useEffect(() => {
     setTakeDialect(dialect);
@@ -134,6 +157,10 @@ export function RecordingStudio({
   useEffect(() => {
     setTakeVoiceType(voiceType);
   }, [voiceType]);
+
+  useEffect(() => {
+    setTakeAgeGroup(ageGroup);
+  }, [ageGroup]);
 
   // Recorder state
   const [recorderPhase, setRecorderPhase] = useState<'idle' | 'recording' | 'processing' | 'ready'>('idle');
@@ -679,8 +706,10 @@ export function RecordingStudio({
         phrase: activePhrase,
         take: encodedTake,
         contributorName: contributorName || user.displayName || 'Contributor',
+        contributorUsername,
         dialect: takeDialect,
         voiceType: takeVoiceType,
+        ageGroup: takeAgeGroup,
         notes: speakerNote,
       });
       onRecordingSubmitted(rec);
@@ -714,12 +743,14 @@ export function RecordingStudio({
     activePhrase,
     activePhraseIndex,
     contributorName,
+    contributorUsername,
     encodedTake,
     findAdjacentIndex,
     onRecordingSubmitted,
     onSelectPhraseIndex,
     onToast,
     speakerNote,
+    takeAgeGroup,
     takeDialect,
     takeVoiceType,
     user,
@@ -728,7 +759,7 @@ export function RecordingStudio({
   const handleSubmit = async () => {
     if (!encodedTake || !activePhrase) return;
     if (!user) {
-      onToast('Sign in with Google to save your recording to the shared library.');
+      onToast('Create or sign in with your username to save your recording.');
       onSignIn();
       return;
     }
@@ -792,57 +823,100 @@ export function RecordingStudio({
     activePhrase.reviewState === 'needs_tones' || activePhrase.reviewState === 'draft';
   const isPilotPhrase = PILOT_PHRASE_SET.has(activePhrase.phraseId);
 
+  const firstName = (contributorName || user?.displayName || '').split(' ')[0];
+
+  const handleDismissWelcome = () => {
+    setWelcomeDismissed(true);
+    try {
+      sessionStorage.setItem('uzo_welcome_hidden', '1');
+    } catch {
+      // ignore storage errors
+    }
+  };
+
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-24 md:pb-12">
-      {/* Compact Sign-in Prompt Banner with friendly tortoise mascot */}
-      {!user && (
-        <div className="mb-4 px-4 py-3 rounded-xl bg-[#ECF6E7] border border-[#DCEFD4] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-3.5 min-w-0">
-            <img
-              src="/assets/aistudio/Friendly_Tortoise_Mascot_with_Staff_ae06bc6a.png"
-              alt="Friendly Igbo tortoise mascot"
-              className="w-12 h-14 object-contain shrink-0 mix-blend-multiply"
-            />
-            <p className="text-sm text-[#172114]">
-              <strong className="font-semibold">Nnọọ!</strong> Test your mic and practice right away. Sign in with Google to save clips, flag tone marks, and track your 5-clip pilot.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onSignIn}
-            className="self-start sm:self-auto min-h-[38px] px-4 text-xs font-semibold text-white bg-[#2A850E] hover:bg-[#216B0A] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            Sign in with Google
-          </button>
-        </div>
-      )}
+      {/* Welcome Header Greeting Card with Friendly Tortoise Mascot */}
+      {!welcomeDismissed && (
+        <section
+          aria-label="Welcome greeting"
+          className="relative mb-6 rounded-2xl bg-gradient-to-br from-[#ECF6E7] via-[#F8FAF5] to-[#FBF2E6] border border-[#DCEFD4] p-5 sm:p-6 overflow-hidden"
+        >
+          {user && (
+            <button
+              type="button"
+              onClick={handleDismissWelcome}
+              aria-label="Hide welcome card"
+              title="Hide welcome card for this session"
+              className="absolute top-3 right-3 w-8 h-8 inline-flex items-center justify-center rounded-lg text-[#637060] hover:text-[#172114] hover:bg-white/70 transition-colors cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
 
-      {/* 5-Clip Pilot starter strip with friendly tortoise mascot */}
-      {user && pilotStats.approved < pilotStats.total && unitFilter !== 'pilot' && (
-        <div className="mb-4 px-4 py-2.5 rounded-xl bg-white border border-[#DBE0D4] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-          <div className="flex items-center gap-3 min-w-0">
+          <div className="flex flex-col md:flex-row items-center gap-5 sm:gap-6">
             <img
               src="/assets/aistudio/Friendly_Tortoise_Mascot_with_Staff_ae06bc6a.png"
-              alt="Friendly Igbo tortoise mascot"
-              className="w-10 h-12 object-contain shrink-0 mix-blend-multiply"
+              alt="Friendly Igbo tortoise mascot wearing a red cap with an eagle feather and coral beads"
+              className="w-24 sm:w-28 md:w-32 h-auto object-contain shrink-0 mix-blend-multiply"
             />
-            <p className="text-xs sm:text-sm text-[#495446]">
-              <span className="font-semibold text-[#172114]">New here? Start with the 5-clip pilot</span>{' '}
-              <span className="tabular-nums">
-                ({pilotStats.recorded}/{pilotStats.total} recorded
-                {pilotStats.approved > 0 ? ` · ${pilotStats.approved} approved` : ''})
-              </span>{' '}
-              so we can check your sound quality before all {phrases.length} phrases.
-            </p>
+
+            <div className="flex-1 min-w-0 text-center md:text-left space-y-2.5">
+              <div>
+                <h2 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-[#172114] igbo-phrase">
+                  {user && firstName ? `Nnọọ, ${firstName}!` : 'Nnọọ! Welcome to Olu Igbo'}
+                </h2>
+                <p className="mt-1 text-sm text-[#495446] max-w-2xl leading-relaxed">
+                  {user
+                    ? `Help learners hear warm, natural Standard Igbo for Ụzọ. Start with the 5-clip pilot (${pilotStats.recorded}/${pilotStats.total} recorded) or continue recording whole units.`
+                    : 'Test your mic and practice right away. Create a unique username (no Google account needed) to save voice clips, tag your region & voice, and track your 5-clip pilot.'}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-center md:justify-start gap-x-4 gap-y-1 text-xs text-[#637060]">
+                <span>1. 5-clip pilot first</span>
+                <span aria-hidden="true">·</span>
+                <span>2. Quiet room, no Bluetooth</span>
+                <span aria-hidden="true">·</span>
+                <span>3. Raw 44.1 kHz, -6 to -3 dB</span>
+              </div>
+
+              <div className="pt-1 flex flex-wrap items-center justify-center md:justify-start gap-2.5">
+                {!user ? (
+                  <button
+                    type="button"
+                    onClick={onSignIn}
+                    className="min-h-[40px] px-5 text-xs font-semibold text-white bg-[#2A850E] hover:bg-[#216B0A] rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                  >
+                    Join / Sign in with username
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={startPilotMode}
+                    className="min-h-[40px] px-5 inline-flex items-center gap-1.5 text-xs font-semibold text-white bg-[#2A850E] hover:bg-[#216B0A] rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>
+                      {pilotStats.recorded >= pilotStats.total
+                        ? 'Review 5-clip pilot'
+                        : `Start 5-clip pilot (${pilotStats.recorded}/${pilotStats.total})`}
+                    </span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setShowBrief(true)}
+                  className="min-h-[40px] px-4 inline-flex items-center gap-1.5 text-xs font-semibold text-[#172114] bg-white border border-[#DBE0D4] hover:border-[#2A850E] rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  <BookOpen className="w-3.5 h-3.5 text-[#2A850E]" />
+                  <span>Contributor instructions</span>
+                </button>
+              </div>
+            </div>
           </div>
-          <button
-            type="button"
-            onClick={startPilotMode}
-            className="self-start sm:self-auto min-h-[34px] px-3.5 text-xs font-semibold text-[#2A850E] bg-[#ECF6E7] hover:bg-[#DCEFD4] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            Record 5-clip pilot
-          </button>
-        </div>
+        </section>
       )}
 
       {/* Compact Progress & Filter Strip */}
@@ -872,7 +946,7 @@ export function RecordingStudio({
             className="min-h-[40px] px-3.5 inline-flex items-center gap-1.5 text-xs font-semibold text-[#172114] bg-white border border-[#DBE0D4] hover:border-[#2A850E] rounded-lg transition-colors cursor-pointer whitespace-nowrap"
           >
             <BookOpen className="w-3.5 h-3.5 text-[#2A850E]" />
-            <span>Recording brief</span>
+            <span>Instructions</span>
           </button>
 
           <select
@@ -965,7 +1039,7 @@ export function RecordingStudio({
                 type="button"
                 onClick={() => {
                   if (!user) {
-                    onToast('Sign in with Google to flag wording or tone-mark corrections.');
+                    onToast('Sign in with your username to flag wording or tone-mark corrections.');
                     onSignIn();
                     return;
                   }
@@ -1372,10 +1446,10 @@ export function RecordingStudio({
                 </div>
 
                 {/* Multi-voice / dialect tag row + optional note */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
                     <label htmlFor="take-dialect" className="block text-xs font-medium text-[#495446] mb-1.5">
-                      Dialect or region (optional)
+                      Region of origin / dialect
                     </label>
                     <input
                       id="take-dialect"
@@ -1384,7 +1458,7 @@ export function RecordingStudio({
                       maxLength={VALIDATION.DIALECT_MAX}
                       value={takeDialect}
                       onChange={(e) => setTakeDialect(e.target.value)}
-                      placeholder="e.g., Standard Igbo, Enugu, Owerri"
+                      placeholder="e.g., Enugu, Owerri, Onitsha"
                       className="w-full min-h-[42px] px-3.5 text-sm text-[#172114] bg-[#F7F8F4] border border-[#DBE0D4] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#2A850E] focus:bg-white placeholder:text-[#84918A]"
                     />
                     <datalist id="dialect-options-studio">
@@ -1396,7 +1470,7 @@ export function RecordingStudio({
 
                   <div>
                     <label htmlFor="take-voice" className="block text-xs font-medium text-[#495446] mb-1.5">
-                      Voice profile (optional)
+                      Gender
                     </label>
                     <select
                       id="take-voice"
@@ -1407,6 +1481,25 @@ export function RecordingStudio({
                       {VOICE_TYPE_OPTIONS.map((opt) => (
                         <option key={opt.value} value={opt.value}>
                           {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label htmlFor="take-age" className="block text-xs font-medium text-[#495446] mb-1.5">
+                      Age group
+                    </label>
+                    <select
+                      id="take-age"
+                      value={takeAgeGroup}
+                      onChange={(e) => setTakeAgeGroup(e.target.value as AgeGroup)}
+                      className="w-full min-h-[42px] px-3 text-sm text-[#172114] bg-[#F7F8F4] border border-[#DBE0D4] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#2A850E] focus:bg-white"
+                    >
+                      <option value="">Select age group</option>
+                      {AGE_GROUP_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label} ({opt.hint})
                         </option>
                       ))}
                     </select>
@@ -1457,7 +1550,7 @@ export function RecordingStudio({
                         <span>{releaseAccepted ? 'Submit recording' : 'Review release & submit'}</span>
                       </>
                     ) : (
-                      <span>Sign in with Google &amp; submit</span>
+                      <span>Sign in with username &amp; submit</span>
                     )}
                   </button>
                 </div>

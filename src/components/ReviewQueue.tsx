@@ -27,6 +27,7 @@ import {
   updatePhraseFlagStatus,
 } from '../lib/recordings';
 import {
+  AGE_GROUP_LABEL_MAP,
   ContributorProfile,
   Phrase,
   PhraseFlag,
@@ -195,6 +196,7 @@ export function ReviewQueue({
     const noteVal = noteDrafts[rec.id] ?? rec.reviewerNote ?? '';
     const isBusy = busyId === rec.id;
     const voiceLabel = rec.voiceType ? VOICE_TYPE_LABEL_MAP[rec.voiceType] : '';
+    const ageLabel = rec.ageGroup ? AGE_GROUP_LABEL_MAP[rec.ageGroup] : '';
     const warningList = (rec.qualityWarnings || '')
       .split(',')
       .map((w) => w.trim())
@@ -228,7 +230,14 @@ export function ReviewQueue({
                   </span>
                 )}
                 <span aria-hidden="true" className="text-[#C6CFC0]">·</span>
-                <span className="font-semibold text-[#172114]">{rec.contributorName}</span>
+                <span className="font-semibold text-[#172114]">
+                  {rec.contributorName}
+                  {rec.contributorUsername ? (
+                    <span className="ml-1 font-normal text-[#637060]">
+                      (@{rec.contributorUsername})
+                    </span>
+                  ) : null}
+                </span>
                 {rec.dialect && (
                   <>
                     <span aria-hidden="true" className="text-[#C6CFC0]">·</span>
@@ -239,6 +248,12 @@ export function ReviewQueue({
                   <>
                     <span aria-hidden="true" className="text-[#C6CFC0]">·</span>
                     <span className="text-[#495446]">{voiceLabel}</span>
+                  </>
+                )}
+                {ageLabel && (
+                  <>
+                    <span aria-hidden="true" className="text-[#C6CFC0]">·</span>
+                    <span className="text-[#495446]">{ageLabel}</span>
                   </>
                 )}
               </div>

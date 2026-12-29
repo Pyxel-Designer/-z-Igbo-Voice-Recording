@@ -1,11 +1,12 @@
 import type { User } from 'firebase/auth';
-import { ClipboardCheck, List, Mic, User as UserIcon } from 'lucide-react';
+import { ClipboardCheck, Home, List, Mic, User as UserIcon } from 'lucide-react';
 import { AppView } from '../types';
 
 interface HeaderProps {
   activeView: AppView;
   onSelectView: (view: AppView) => void;
   user: User | null;
+  username?: string;
   displayName: string;
   isAdmin: boolean;
   authReady: boolean;
@@ -18,6 +19,7 @@ export function Header({
   activeView,
   onSelectView,
   user,
+  username,
   displayName,
   isAdmin,
   authReady,
@@ -26,6 +28,7 @@ export function Header({
   onSignOut,
 }: HeaderProps) {
   const navItems: { id: AppView; label: string; icon: typeof Mic; mobileLabel: string }[] = [
+    { id: 'home', label: 'Home', mobileLabel: 'Home', icon: Home },
     { id: 'record', label: 'Record', mobileLabel: 'Record', icon: Mic },
     { id: 'phrases', label: 'Phrases', mobileLabel: 'Phrases', icon: List },
     { id: 'mine', label: 'My Clips', mobileLabel: 'My Clips', icon: UserIcon },
@@ -41,7 +44,9 @@ export function Header({
       : []),
   ];
 
-  const shortName = (displayName || user?.displayName || 'Account').split(' ')[0];
+  const shortName = username
+    ? `@${username}`
+    : (displayName || user?.displayName || 'Account').split(' ')[0];
 
   return (
     <>
@@ -50,7 +55,7 @@ export function Header({
           {/* Zone 1: Site icon + wordmark */}
           <button
             type="button"
-            onClick={() => onSelectView('record')}
+            onClick={() => onSelectView('home')}
             className="inline-flex items-center gap-2.5 font-display text-lg font-bold tracking-tight text-[#172114] whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2A850E] rounded-md"
             style={{ fontFamily: 'var(--font-display)' }}
           >
@@ -98,8 +103,8 @@ export function Header({
               <button
                 type="button"
                 onClick={onSignOut}
-                title={`Signed in as ${user.email || shortName}. Click to sign out.`}
-                className="px-4 py-2 text-xs font-semibold text-[#172114] bg-[#EEF1E9] hover:bg-[#E1E6E3] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer max-w-[140px] truncate"
+                title={`Signed in as ${username ? `@${username}` : shortName}. Click to sign out.`}
+                className="px-4 py-2 text-xs font-semibold text-[#172114] bg-[#EEF1E9] hover:bg-[#E1E6E3] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer max-w-[165px] truncate"
               >
                 {shortName} · Sign out
               </button>
@@ -109,7 +114,7 @@ export function Header({
                 onClick={onSignIn}
                 className="px-4 py-2 text-xs font-semibold text-white bg-[#2A850E] hover:bg-[#216B0A] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
-                Sign in
+                Join / Sign in
               </button>
             )}
           </div>
@@ -123,7 +128,11 @@ export function Header({
       >
         <div
           className={`grid h-full items-center ${
-            navItems.length === 4 ? 'grid-cols-4' : 'grid-cols-3'
+            navItems.length >= 5
+              ? 'grid-cols-5'
+              : navItems.length === 4
+              ? 'grid-cols-4'
+              : 'grid-cols-3'
           }`}
         >
           {navItems.map((item) => {

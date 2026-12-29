@@ -22,6 +22,10 @@ export const VALIDATION = {
   UNIT_ID_PATTERN: /^unit_[0-9]+$/,
   PACK_ID_PATTERN: /^pack_unit_[0-9]+$/,
   FILENAME_PATTERN: /^[a-z0-9_]+\.wav$/,
+  USERNAME_PATTERN: /^[a-z0-9_]{3,24}$/,
+  USERNAME_MIN: 3,
+  USERNAME_MAX: 24,
+  PASSWORD_MIN: 6,
   ID_MAX: 128,
   DISPLAY_NAME_MIN: 1,
   DISPLAY_NAME_MAX: 60,
@@ -42,13 +46,17 @@ export const VALIDATION = {
 };
 
 export type VoiceType = '' | 'female' | 'male' | 'youth' | 'elder';
+export type AgeGroup = '' | 'youth' | 'adult' | 'elder';
 
-export const VOICE_TYPE_OPTIONS: { value: VoiceType; label: string }[] = [
-  { value: '', label: 'Unspecified voice' },
+export const GENDER_OPTIONS: { value: 'female' | 'male'; label: string }[] = [
   { value: 'female', label: 'Female' },
   { value: 'male', label: 'Male' },
-  { value: 'youth', label: 'Youth' },
-  { value: 'elder', label: 'Elder' },
+];
+
+export const VOICE_TYPE_OPTIONS: { value: VoiceType; label: string }[] = [
+  { value: '', label: 'Select gender' },
+  { value: 'female', label: 'Female' },
+  { value: 'male', label: 'Male' },
 ];
 
 export const VOICE_TYPE_LABEL_MAP: Record<VoiceType, string> = {
@@ -59,16 +67,36 @@ export const VOICE_TYPE_LABEL_MAP: Record<VoiceType, string> = {
   elder: 'Elder',
 };
 
+export const AGE_GROUP_OPTIONS: { value: AgeGroup; label: string; hint: string }[] = [
+  { value: 'youth', label: 'Youth', hint: 'Under 25' },
+  { value: 'adult', label: 'Adult', hint: '25–54' },
+  { value: 'elder', label: 'Elder', hint: '55+' },
+];
+
+export const AGE_GROUP_LABEL_MAP: Record<AgeGroup, string> = {
+  '': '',
+  youth: 'Youth',
+  adult: 'Adult',
+  elder: 'Elder',
+};
+
 export const DIALECT_SUGGESTIONS = [
-  'Standard Igbo',
+  'Standard Igbo (Izugbe)',
   'Enugu',
-  'Owerri',
-  'Onitsha',
-  'Aba / Ngwa',
-  'Umuahia',
-  'Awka',
-  'Nsukka',
-  'Abakaliki',
+  'Nsukka (Enugu)',
+  'Owerri (Imo)',
+  'Orlu (Imo)',
+  'Okigwe (Imo)',
+  'Onitsha (Anambra)',
+  'Awka (Anambra)',
+  'Nnewi (Anambra)',
+  'Aba / Ngwa (Abia)',
+  'Umuahia (Abia)',
+  'Ohafia (Abia)',
+  'Abakaliki (Ebonyi)',
+  'Afikpo (Ebonyi)',
+  'Asaba / Anioma (Delta)',
+  'Ikwerre / Rivers',
   'Diaspora',
 ];
 
@@ -140,9 +168,11 @@ export interface RecordingRecord {
   audioPackId: string;
   expectedFilename: string;
   contributorUid: string;
+  contributorUsername?: string;
   contributorName: string;
   dialect: string;
   voiceType?: VoiceType;
+  ageGroup?: AgeGroup;
   qualityWarnings?: string;
   notes: string;
   visibility: 'shared';
@@ -160,9 +190,11 @@ export interface RecordingRecord {
 
 export interface ContributorProfile {
   uid: string;
+  username?: string;
   displayName: string;
   dialect: string;
   voiceType?: VoiceType;
+  ageGroup?: AgeGroup;
   creditName?: string;
   micSetup?: string;
   releaseAccepted?: boolean;
@@ -192,7 +224,7 @@ export interface EncodedTake {
   downsampledFrom?: number;
 }
 
-export type AppView = 'record' | 'phrases' | 'mine' | 'review';
+export type AppView = 'home' | 'auth' | 'admin' | 'record' | 'phrases' | 'mine' | 'review';
 
 export enum OperationType {
   CREATE = 'create',

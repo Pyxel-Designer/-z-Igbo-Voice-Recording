@@ -12,6 +12,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import {
+  AgeGroup,
   ContributorProfile,
   EncodedTake,
   OperationType,
@@ -47,6 +48,74 @@ export function sanitizeText(value: string, maxLen: number): string {
   return value.trim().slice(0, maxLen);
 }
 
+export async function checkUsernameAvailable(username: string): Promise<boolean> {
+  const clean = username.trim().toLowerCase().replace(/^@+/, '');
+  if (!VALIDATION.USERNAME_PATTERN.test(clean)) return false;
+  const path = `usernames/${clean}`;
+  try {
+    const snap = await getDoc(doc(db, 'usernames', clean));
+    return !snap.exists();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function claimUsernameAndCreateProfile(params: {
+  uid: string;
+  username: string;
+  displayName: string;
+  dialect: string;
+  voiceType: VoiceType;
+  ageGroup: AgeGroup;
+}): Promise<ContributorProfile> {
+  const cleanUsername = params.username.trim().toLowerCase().replace(/^@+/, '');
+  if (!VALIDATION.USERNAME_PATTERN.test(cleanUsername)) {
+    throw new Error('Username must be 3–24 characters using lowercase letters, numbers, or underscores.');
+  }
+  const cleanName = sanitizeText(params.displayName, VALIDATION.DISPLAY_NAME_MAX) || cleanUsername;
+  const cleanDialect = sanitizeText(params.dialect, VALIDATION.DIALECT_MAX);
+
+  const usernameRef = doc(db, 'usernames', cleanUsername);
+  const profileRef = doc(db, 'contributors', params.uid);
+
+  const profilePayload = {
+    uid: params.uid,
+    username: cleanUsername,
+    displayName: cleanName,
+    dialect: cleanDialect,
+    voiceType: params.voiceType,
+    ageGroup: params.ageGroup,
+    creditName: cleanName,
+    micSetup: '',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    const batch = writeBatch(db);
+    batch.set(usernameRef, {
+      username: cleanUsername,
+      uid: params.uid,
+      createdAt: serverTimestamp(),
+    });
+    batch.set(profileRef, profilePayload);
+    await batch.commit();
+
+    return {
+      uid: params.uid,
+      username: cleanUsername,
+      displayName: cleanName,
+      dialect: cleanDialect,
+      voiceType: params.voiceType,
+      ageGroup: params.ageGroup,
+      creditName: cleanName,
+      micSetup: '',
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `usernames/${cleanUsername}`);
+  }
+}
+
 export async function fetchContributorProfile(uid: string): Promise<ContributorProfile | null> {
   const path = `contributors/${uid}`;
   try {
@@ -74,6 +143,7 @@ export async function saveContributorProfile(params: {
   displayName: string;
   dialect: string;
   voiceType: VoiceType;
+  ageGroup?: AgeGroup;
   creditName?: string;
   micSetup?: string;
   releaseAccepted?: boolean;
@@ -85,6 +155,7 @@ export async function saveContributorProfile(params: {
     displayName,
     dialect,
     voiceType,
+    ageGroup = '',
     creditName = '',
     micSetup = '',
     releaseAccepted,
@@ -105,6 +176,7 @@ export async function saveContributorProfile(params: {
         displayName: cleanName,
         dialect: cleanDialect,
         voiceType,
+        ageGroup,
         creditName: cleanCredit,
         micSetup: cleanMic,
         updatedAt: serverTimestamp(),
@@ -123,6 +195,7 @@ export async function saveContributorProfile(params: {
         displayName: cleanName,
         dialect: cleanDialect,
         voiceType,
+        ageGroup,
         creditName: cleanCredit,
         micSetup: cleanMic,
         createdAt: serverTimestamp(),
@@ -142,6 +215,7 @@ export async function saveContributorProfile(params: {
       displayName: cleanName,
       dialect: cleanDialect,
       voiceType,
+      ageGroup,
       creditName: cleanCredit,
       micSetup: cleanMic,
       releaseAccepted,
@@ -271,7 +345,7 @@ export async function createPhraseFlag(params: {
   contributorName: string;
 }): Promise<PhraseFlag> {
   const user = auth.currentUser;
-  if (!user) throw new Error('Please sign in with Google to flag a phrase correction.');
+  if (!user) throw new Error('Please sign in with your username to flag a phrase correction.');
 
   const cleanSuggested = sanitizeText(params.suggestedIgbo, VALIDATION.PHRASE_TEXT_MAX);
   const cleanNote = sanitizeText(params.note, VALIDATION.NOTES_MAX);
@@ -329,13 +403,15 @@ export async function submitRecording(params: {
   phrase: Phrase;
   take: EncodedTake;
   contributorName: string;
+  contributorUsername?: string;
   dialect: string;
   voiceType: VoiceType;
+  ageGroup?: AgeGroup;
   notes: string;
 }): Promise<RecordingRecord> {
   const user = auth.currentUser;
   if (!user) {
-    throw new Error('Please sign in with Google to submit your recording.');
+    throw new Error('Please sign in with your username to submit your recording.');
   }
 
   const { phrase, take } = params;
@@ -379,6 +455,7 @@ export async function submitRecording(params: {
   const recRef = doc(db, 'recordings', recordingId);
   const clipRef = doc(db, 'audio_clips', recordingId);
 
+  const cleanUsername = (params.contributorUsername ?? '').trim().toLowerCase().replace(/^@+/, '');
   const recordingPayload = {
     id: recordingId,
     phraseId: phrase.phraseId,
@@ -386,9 +463,13 @@ export async function submitRecording(params: {
     audioPackId: phrase.audioPackId,
     expectedFilename: phrase.expectedFilename,
     contributorUid: user.uid,
+    ...(VALIDATION.USERNAME_PATTERN.test(cleanUsername)
+      ? { contributorUsername: cleanUsername }
+      : {}),
     contributorName: cleanName,
     dialect: cleanDialect,
     voiceType: params.voiceType,
+    ageGroup: params.ageGroup ?? '',
     qualityWarnings: warningCodes,
     notes: cleanNotes,
     visibility: 'shared' as const,

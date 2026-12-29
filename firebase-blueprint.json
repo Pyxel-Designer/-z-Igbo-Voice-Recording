@@ -11,6 +11,13 @@
           "pattern": "^[a-zA-Z0-9_\\-]+$",
           "description": "Firebase Auth UID of the contributor."
         },
+        "username": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 24,
+          "pattern": "^([a-z0-9_]{3,24})?$",
+          "description": "Unique lowercase contributor username handle."
+        },
         "displayName": {
           "type": "string",
           "minLength": 1,
@@ -26,7 +33,12 @@
         "voiceType": {
           "type": "string",
           "enum": ["", "female", "male", "youth", "elder"],
-          "description": "Optional voice profile tag for multi-voice coverage."
+          "description": "Speaker gender tag (female or male; youth/elder retained for legacy records)."
+        },
+        "ageGroup": {
+          "type": "string",
+          "enum": ["", "youth", "adult", "elder"],
+          "description": "Speaker age group tag separate from gender (youth, adult, or elder)."
         },
         "creditName": {
           "type": "string",
@@ -109,6 +121,13 @@
           "pattern": "^[a-zA-Z0-9_\\-]+$",
           "description": "Firebase Auth UID of the submitting contributor."
         },
+        "contributorUsername": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 24,
+          "pattern": "^([a-z0-9_]{3,24})?$",
+          "description": "Unique username handle of the contributor at submission time."
+        },
         "contributorName": {
           "type": "string",
           "minLength": 1,
@@ -124,7 +143,12 @@
         "voiceType": {
           "type": "string",
           "enum": ["", "female", "male", "youth", "elder"],
-          "description": "Optional voice profile tag for multi-voice coverage."
+          "description": "Speaker gender tag (female or male; youth/elder retained for legacy records)."
+        },
+        "ageGroup": {
+          "type": "string",
+          "enum": ["", "youth", "adult", "elder"],
+          "description": "Speaker age group tag separate from gender (youth, adult, or elder)."
         },
         "qualityWarnings": {
           "type": "string",
@@ -422,6 +446,32 @@
         "updatedAt"
       ]
     },
+    "UsernameReservation": {
+      "title": "UsernameReservation",
+      "description": "Atomic uniqueness lock mapping a lowercase username to its owning Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "username": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 24,
+          "pattern": "^[a-z0-9_]{3,24}$",
+          "description": "Lowercase unique username matching the document ID."
+        },
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID owning this username."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the username was claimed."
+        }
+      },
+      "required": ["username", "uid", "createdAt"]
+    },
     "AdminMarker": {
       "title": "AdminMarker",
       "description": "Server-managed marker document designating reviewer/admin accounts.",
@@ -438,6 +488,10 @@
     }
   },
   "firestore": {
+    "/usernames/{username}": {
+      "schema": { "$ref": "#/entities/UsernameReservation" },
+      "description": "Publicly gettable (non-listable) atomic username uniqueness lock documents containing no PII."
+    },
     "/contributors/{userId}": {
       "schema": { "$ref": "#/entities/Contributor" },
       "description": "Non-PII speaker profile preferences and commercial license release records keyed by Firebase Auth UID."
