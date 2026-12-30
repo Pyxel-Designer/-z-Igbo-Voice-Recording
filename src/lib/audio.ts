@@ -332,12 +332,15 @@ export function arrayBufferToBase64(buffer: ArrayBuffer): string {
 }
 
 export function base64ToWavBlob(base64: string, mimeType = 'audio/wav'): Blob {
-  const binary = atob(base64);
+  const cleaned = base64
+    .replace(/^data:[^;]+;base64,/, '')
+    .replace(/\s+/g, '');
+  const binary = atob(cleaned);
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) {
     bytes[i] = binary.charCodeAt(i);
   }
-  return new Blob([bytes], { type: mimeType });
+  return new Blob([bytes], { type: mimeType || 'audio/wav' });
 }
 
 /**

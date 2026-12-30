@@ -17,7 +17,12 @@ import { RecordingBriefModal } from './components/RecordingBriefModal';
 import { RecordingStudio } from './components/RecordingStudio';
 import { ReviewQueue } from './components/ReviewQueue';
 import { loadRecordingSheet, mergePhraseOverrides } from './lib/csv';
-import { auth, signOutUser, testConnection } from './lib/firebase';
+import {
+  auth,
+  consumeGoogleRedirectResult,
+  signOutUser,
+  testConnection,
+} from './lib/firebase';
 import {
   checkIsAdminMarker,
   fetchAllContributors,
@@ -57,6 +62,8 @@ function OluIgboApp() {
   const [phrasesError, setPhrasesError] = useState<string | null>(null);
 
   const [authReady, setAuthReady] = useState(false);
+  const [checkingAdmin, setCheckingAdmin] = useState(false);
+  const [adminRedirectError, setAdminRedirectError] = useState<unknown>(null);
   const [user, setUser] = useState<User | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [username, setUsername] = useState('');
@@ -97,9 +104,18 @@ function OluIgboApp() {
     []
   );
 
-  // Load static Igbo recording sheet & test Firestore connection once on mount
+  // Load static Igbo recording sheet, consume any mobile Google redirect result, & test Firestore once on mount
   useEffect(() => {
     testConnection();
+    consumeGoogleRedirectResult()
+      .then((res) => {
+        if (res?.user) {
+          showToast('Checking reviewer permissions…', 'success');
+        }
+      })
+      .catch((err) => {
+        setAdminRedirectError(err);
+      });
     let cancelled = false;
     (async () => {
       try {
@@ -118,7 +134,7 @@ function OluIgboApp() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [showToast]);
 
   // Auth readiness gate
   useEffect(() => {
@@ -148,7 +164,10 @@ function OluIgboApp() {
 
   // Load contributor profile, admin status, shared recordings, tone-mark overrides, and flags
   useEffect(() => {
-    if (!authReady || !user) return;
+    if (!authReady || !user) {
+      setCheckingAdmin(false);
+      return;
+    }
     let cancelled = false;
 
     const initialName = user.displayName || user.email?.split('@')[0] || 'Contributor';
@@ -158,11 +177,28 @@ function OluIgboApp() {
       user.emailVerified === true &&
       (user.email || '').toLowerCase() === ADMIN_EMAIL.toLowerCase();
 
+    const markerAdminPromise = emailAdmin
+      ? Promise.resolve(true)
+      : checkIsAdminMarker(user.uid).catch(() => false);
+
+    if (emailAdmin) {
+      setIsAdmin(true);
+      setCheckingAdmin(false);
+    } else {
+      setCheckingAdmin(true);
+      markerAdminPromise.then((markerAdmin) => {
+        if (!cancelled) {
+          setIsAdmin(markerAdmin);
+          setCheckingAdmin(false);
+        }
+      });
+    }
+
     (async () => {
       try {
         const [profile, markerAdmin, sharedList, overrides, flagsList] = await Promise.all([
           fetchContributorProfile(user.uid).catch(() => null),
-          emailAdmin ? Promise.resolve(true) : checkIsAdminMarker(user.uid),
+          markerAdminPromise,
           fetchAllSharedRecordings(),
           fetchPhraseOverrides().catch(() => new Map<string, PhraseOverride>()),
           fetchPhraseFlags().catch(() => [] as PhraseFlag[]),
@@ -185,6 +221,7 @@ function OluIgboApp() {
           setHasProfile(false);
         }
         setIsAdmin(adminFlag);
+        setCheckingAdmin(false);
         setRecordings(sharedList);
         setPhraseOverrides(overrides);
         setPhraseFlags(flagsList);
@@ -496,8 +533,12 @@ function OluIgboApp() {
         ) : activeView === 'admin' ? (
           <AdminPortal
             user={user}
+            username={username}
             authReady={authReady}
+            checkingAdmin={checkingAdmin}
             isAdmin={isAdmin}
+            redirectError={adminRedirectError}
+            onClearRedirectError={() => setAdminRedirectError(null)}
             onGoHome={() => navigateView('home')}
             onToast={showToast}
           />

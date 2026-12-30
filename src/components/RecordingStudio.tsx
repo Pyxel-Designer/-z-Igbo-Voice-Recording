@@ -287,9 +287,18 @@ export function RecordingStudio({
 
   const stopPreviewAudio = useCallback(() => {
     if (previewAudioRef.current) {
-      previewAudioRef.current.pause();
-      previewAudioRef.current.src = '';
+      const el = previewAudioRef.current;
       previewAudioRef.current = null;
+      el.onended = null;
+      el.ontimeupdate = null;
+      el.onerror = null;
+      try {
+        el.pause();
+        el.removeAttribute('src');
+        el.load();
+      } catch {
+        // ignore teardown errors
+      }
     }
     if (previewCtxRef.current) {
       previewCtxRef.current.close().catch(() => {});
@@ -581,7 +590,11 @@ export function RecordingStudio({
     if (!previewAudioRef.current) {
       const url = URL.createObjectURL(encodedTake.wavBlob);
       previewUrlRef.current = url;
-      const audio = new Audio(url);
+      const audio = new Audio();
+      audio.preload = 'auto';
+      audio.setAttribute('playsinline', 'true');
+      (audio as HTMLAudioElement & { playsInline?: boolean }).playsInline = true;
+      audio.src = url;
       previewAudioRef.current = audio;
 
       try {
@@ -642,7 +655,10 @@ export function RecordingStudio({
   };
 
   const findAdjacentIndex = useCallback(
-    (direction: 1 | -1) => {
+    (
+      direction: 1 | -1,
+      justRecordedPhraseId?: string
+    ): { index: number; allDone?: boolean } => {
       const candidatePool =
         unitFilter === 'pilot'
           ? phrases
@@ -656,30 +672,56 @@ export function RecordingStudio({
                 .filter(({ p }) => p.unitId === unitFilter)
                 .map(({ i }) => i);
 
-      if (candidatePool.length === 0) return activePhraseIndex;
-
-      if (skipRecorded && direction === 1) {
-        const currentPos = candidatePool.indexOf(activePhraseIndex);
-        for (let step = 1; step <= candidatePool.length; step++) {
-          const nextIdx = candidatePool[(currentPos + step + candidatePool.length) % candidatePool.length];
-          const p = phrases[nextIdx];
-          const takes = recordingsByPhrase.get(p.phraseId) ?? [];
-          const done =
-            unitFilter === 'pilot' && user
-              ? takes.some((t) => t.contributorUid === user.uid)
-              : takes.length > 0;
-          if (!done) return nextIdx;
-        }
-      }
+      if (candidatePool.length === 0) return { index: activePhraseIndex };
+      if (candidatePool.length === 1) return { index: candidatePool[0], allDone: skipRecorded && direction === 1 };
 
       const currentPos = candidatePool.indexOf(activePhraseIndex);
-      if (currentPos === -1) return candidatePool[0];
-      const nextPos = currentPos + direction;
-      if (nextPos < 0) return candidatePool[0];
-      if (nextPos >= candidatePool.length) return candidatePool[candidatePool.length - 1];
-      return candidatePool[nextPos];
+
+      if (skipRecorded && direction === 1) {
+        const startPos = currentPos === -1 ? -1 : currentPos;
+        const limit = currentPos === -1 ? candidatePool.length : candidatePool.length - 1;
+        for (let step = 1; step <= limit; step++) {
+          const nextIdx = candidatePool[(startPos + step + candidatePool.length) % candidatePool.length];
+          const p = phrases[nextIdx];
+          if (justRecordedPhraseId && p.phraseId === justRecordedPhraseId) continue;
+          const takes = recordingsByPhrase.get(p.phraseId) ?? [];
+          const done = user
+            ? takes.some((t) => t.contributorUid === user.uid)
+            : takes.length > 0;
+          if (!done) return { index: nextIdx };
+        }
+        // Every phrase in the current view is already recorded — still advance sequentially so Next never freezes
+        const fallbackIdx =
+          currentPos === -1
+            ? candidatePool[0]
+            : candidatePool[(currentPos + 1) % candidatePool.length];
+        return { index: fallbackIdx, allDone: true };
+      }
+
+      if (currentPos === -1) return { index: candidatePool[0] };
+      const wrappedPos = (currentPos + direction + candidatePool.length) % candidatePool.length;
+      return { index: candidatePool[wrappedPos] };
     },
     [activePhraseIndex, phrases, recordingsByPhrase, skipRecorded, unitFilter, user]
+  );
+
+  const navigateAdjacent = useCallback(
+    (direction: 1 | -1) => {
+      const { index, allDone } = findAdjacentIndex(direction);
+      if (allDone) {
+        onToast(
+          unitFilter === 'pilot'
+            ? user
+              ? 'You recorded all 5 pilot phrases — showing the next phrase.'
+              : 'All 5 pilot phrases have recordings — showing the next phrase.'
+            : user
+              ? 'You have recorded every phrase in this view — moving to the next phrase.'
+              : 'All phrases in this view have recordings — moving to the next phrase.'
+        );
+      }
+      onSelectPhraseIndex(index);
+    },
+    [findAdjacentIndex, onSelectPhraseIndex, onToast, unitFilter, user]
   );
 
   const startPilotMode = useCallback(() => {
@@ -718,7 +760,10 @@ export function RecordingStudio({
         'success'
       );
 
-      const nextIdx = findAdjacentIndex(1);
+      const { index: nextIdx, allDone } = findAdjacentIndex(1, activePhrase.phraseId);
+      if (allDone && unitFilter === 'pilot') {
+        onToast('All 5 pilot phrases saved! Switch to a full unit to keep recording.', 'success');
+      }
       if (nextIdx !== activePhraseIndex) {
         onSelectPhraseIndex(nextIdx);
       } else {
@@ -753,6 +798,7 @@ export function RecordingStudio({
     takeAgeGroup,
     takeDialect,
     takeVoiceType,
+    unitFilter,
     user,
   ]);
 
@@ -795,18 +841,17 @@ export function RecordingStudio({
         e.preventDefault();
         togglePreviewPlayback();
       } else if (e.key === 'ArrowRight') {
-        onSelectPhraseIndex(findAdjacentIndex(1));
+        navigateAdjacent(1);
       } else if (e.key === 'ArrowLeft') {
-        onSelectPhraseIndex(findAdjacentIndex(-1));
+        navigateAdjacent(-1);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
     editingPhrase,
-    findAdjacentIndex,
     flaggingPhrase,
-    onSelectPhraseIndex,
+    navigateAdjacent,
     recorderPhase,
     showBrief,
     showReleaseModal,
@@ -989,7 +1034,7 @@ export function RecordingStudio({
               onChange={(e) => setSkipRecorded(e.target.checked)}
               className="w-4 h-4 accent-[#2A850E] rounded"
             />
-            <span>Skip recorded</span>
+            <span>{user ? 'Skip my recorded' : 'Skip recorded'}</span>
           </label>
         </div>
       </div>
@@ -1568,7 +1613,7 @@ export function RecordingStudio({
           <div className="mt-8 pt-5 border-t border-[#E7EBE1] flex items-center justify-between gap-4">
             <button
               type="button"
-              onClick={() => onSelectPhraseIndex(findAdjacentIndex(-1))}
+              onClick={() => navigateAdjacent(-1)}
               className="min-h-[42px] px-3.5 inline-flex items-center gap-1.5 text-sm font-medium text-[#495446] hover:text-[#172114] rounded-lg hover:bg-[#F7F8F4] transition-colors cursor-pointer whitespace-nowrap"
             >
               <ChevronLeft className="w-4 h-4" />
@@ -1581,7 +1626,7 @@ export function RecordingStudio({
 
             <button
               type="button"
-              onClick={() => onSelectPhraseIndex(findAdjacentIndex(1))}
+              onClick={() => navigateAdjacent(1)}
               className="min-h-[42px] px-3.5 inline-flex items-center gap-1.5 text-sm font-medium text-[#2A850E] hover:bg-[#ECF6E7] rounded-lg transition-colors cursor-pointer whitespace-nowrap"
             >
               <span>{skipRecorded ? 'Next unrecorded' : 'Next phrase'}</span>
